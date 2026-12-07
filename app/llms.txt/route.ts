@@ -32,6 +32,7 @@ This is the personal blog of ${author.fullName}, who is also known online as ${s
 - Website: ${siteConfig.url}
 - GitHub: ${author.github}
 - LinkedIn: ${author.linkedin}
+- X (Twitter): ${author.x}
 - Contact: ${author.email}
 
 ## Posts
