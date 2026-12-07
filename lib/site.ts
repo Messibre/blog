@@ -26,6 +26,7 @@ export const siteConfig = {
     email: "messibre21@gmail.com",
     github: "https://github.com/Messibre",
     linkedin: "https://linkedin.com/in/meseret-birhanu-nigus",
+    x: "https://x.com/MessiBre21",
   },
   locale: "en_US",
   themeColor: { light: "#f4f1ea", dark: "#1a1915" },
@@ -53,6 +54,7 @@ export const siteUrl = siteConfig.url;
 export const authorProfiles: string[] = [
   siteConfig.author.github,
   siteConfig.author.linkedin,
+  siteConfig.author.x,
 ];
 
 /** Stable JSON-LD node identifiers shared across every page. */
