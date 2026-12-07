@@ -19,7 +19,7 @@ export function BlogFooter() {
           <a
             href="https://github.com/Messibre"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="me noopener noreferrer"
             className="group relative p-2 text-muted-foreground hover:text-foreground transition-colors"
             aria-label="GitHub"
           >
@@ -38,6 +38,14 @@ export function BlogFooter() {
             <Linkedin className="w-4 h-4 relative z-10" />
           </a>
           
+          <Link
+            href="/about"
+            className="group relative px-2 py-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <span className="absolute inset-0 rounded bg-highlight opacity-0 group-hover:opacity-100 transition-opacity" />
+            <span className="relative z-10">About</span>
+          </Link>
+
           <Link
             href="/rss"
             className="group relative flex items-center gap-1.5 px-2 py-1 text-sm text-muted-foreground hover:text-foreground transition-colors"

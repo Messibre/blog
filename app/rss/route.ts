@@ -1,11 +1,7 @@
-import dbConnect from "@/lib/db";
-import Post from "@/models/Post";
+import { getAllPosts } from "@/lib/posts";
+import { absoluteUrl, getExcerpt, siteConfig } from "@/lib/site";
 
-function getExcerpt(content: string, maxLength: number = 200): string {
-  const plainText = content.replace(/[#*`_~\[\]]/g, "").trim();
-  if (plainText.length <= maxLength) return plainText;
-  return plainText.substring(0, maxLength).trim() + "...";
-}
+export const revalidate = 600;
 
 function escapeXml(text: string): string {
   return text
@@ -16,47 +12,48 @@ function escapeXml(text: string): string {
     .replace(/'/g, "&apos;");
 }
 
+// CDATA cannot contain "]]>", so split it across two sections when it appears.
+function cdata(text: string): string {
+  return `<![CDATA[${text.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
+}
+
 export async function GET() {
-  const siteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || "https://meseretbirhanu.com";
+  const posts = await getAllPosts();
+  const { author } = siteConfig;
 
-  try {
-    await dbConnect();
-    const posts = await Post.find({ published: true })
-      .sort({ date: -1 })
-      .lean();
-
-    const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>Meseret Birhanu — Thoughts &amp; Writing</title>
-    <link>${siteUrl}</link>
-    <description>A personal blog exploring engineering, perspectives, and the future of technology.</description>
-    <language>en</language>
-    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
-    <atom:link href="${siteUrl}/rss" rel="self" type="application/rss+xml"/>
-    ${posts
-      .map(
-        (post) => `
+  const items = posts
+    .map((post) => {
+      const url = absoluteUrl(`/posts/${post.slug}`);
+      return `
     <item>
       <title>${escapeXml(post.title)}</title>
-      <link>${siteUrl}/posts/${post.slug}</link>
-      <description>${escapeXml(getExcerpt(post.content))}</description>
+      <link>${url}</link>
+      <guid isPermaLink="true">${url}</guid>
       <pubDate>${new Date(post.date).toUTCString()}</pubDate>
-      <guid>${siteUrl}/posts/${post.slug}</guid>
-    </item>`,
-      )
-      .join("")}
+      <dc:creator>${escapeXml(author.fullName)}</dc:creator>
+      <description>${escapeXml(getExcerpt(post.content, 200))}</description>
+      <content:encoded>${cdata(post.content)}</content:encoded>
+    </item>`;
+    })
+    .join("");
+
+  const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>${escapeXml(siteConfig.shortTitle)} — ${escapeXml(siteConfig.tagline)}</title>
+    <link>${siteConfig.url}</link>
+    <description>${escapeXml(siteConfig.description)}</description>
+    <language>en</language>
+    <managingEditor>${author.email} (${escapeXml(author.fullName)})</managingEditor>
+    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+    <atom:link href="${absoluteUrl("/rss")}" rel="self" type="application/rss+xml"/>${items}
   </channel>
 </rss>`;
 
-    return new Response(rssXml, {
-      headers: {
-        "Content-Type": "application/rss+xml; charset=utf-8",
-      },
-    });
-  } catch (error) {
-    console.error("RSS feed error:", error);
-    return new Response("Error generating RSS feed", { status: 500 });
-  }
+  return new Response(rssXml, {
+    headers: {
+      "Content-Type": "application/rss+xml; charset=utf-8",
+      "Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+    },
+  });
 }

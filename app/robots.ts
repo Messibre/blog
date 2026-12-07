@@ -1,14 +1,16 @@
 import type { MetadataRoute } from "next";
 import { siteConfig } from "@/lib/site";
 
+// `/md/` is the internal markdown route; the public `.md` URLs are rewritten to it.
+const disallow = ["/api/", "/md/"];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      // General crawlers (Google, Bing, etc.) — full access except API internals.
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/"],
+        disallow,
       },
       // AI crawlers are explicitly welcomed so the writing can be cited and surfaced
       // in AI answers. Remove or restrict these entries to opt out of AI training/retrieval.
@@ -21,6 +23,8 @@ export default function robots(): MetadataRoute.Robots {
           "Perplexity-User",
           "ClaudeBot",
           "Claude-Web",
+          "Claude-User",
+          "Claude-SearchBot",
           "anthropic-ai",
           "Google-Extended",
           "Applebot-Extended",
@@ -29,9 +33,11 @@ export default function robots(): MetadataRoute.Robots {
           "Amazonbot",
           "cohere-ai",
           "Meta-ExternalAgent",
+          "MistralAI-User",
+          "DuckAssistBot",
         ],
         allow: "/",
-        disallow: ["/api/"],
+        disallow,
       },
     ],
     sitemap: `${siteConfig.url}/sitemap.xml`,

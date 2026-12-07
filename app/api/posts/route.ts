@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -107,6 +108,14 @@ export async function POST(request: NextRequest) {
       slug: slug.toLowerCase(),
       date: date ?? new Date(),
     });
+
+    revalidatePath("/");
+    revalidatePath(`/posts/${post.slug}`);
+    revalidatePath("/sitemap.xml");
+    revalidatePath("/rss");
+    revalidatePath("/feed.json");
+    revalidatePath("/llms.txt");
+    revalidatePath("/llms-full.txt");
 
     return NextResponse.json(post, { status: 201 });
   } catch (error: any) {

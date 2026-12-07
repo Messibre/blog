@@ -1,46 +1,30 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { BlogHeader } from "@/components/blog/header";
 import { BlogFooter } from "@/components/blog/footer";
 import { PostView } from "@/components/blog/post-view";
-import { siteConfig, absoluteUrl, getExcerpt } from "@/lib/site";
+import { JsonLd } from "@/components/seo/json-ld";
+import {
+  countWords,
+  formatPostDate,
+  getAllPosts,
+  getPostBySlug,
+  toIsoDate,
+} from "@/lib/posts";
+import { authorRef, breadcrumbNode } from "@/lib/schema";
+import {
+  absoluteUrl,
+  getExcerpt,
+  schemaIds,
+  siteConfig,
+  toPlainText,
+} from "@/lib/site";
 
-interface PostRecord {
-  _id?: string;
-  title: string;
-  content: string;
-  slug: string;
-  date: string | Date;
-  createdAt?: string | Date;
-  updatedAt?: string | Date;
-}
+export const revalidate = 600;
 
-// Cached so generateMetadata and the page component share a single DB read per request.
-const getPost = cache(async (slug: string): Promise<PostRecord | null> => {
-  try {
-    const { default: dbConnect } = await import("@/lib/db");
-    const { default: Post } = await import("@/models/Post");
-
-    await dbConnect();
-    const post = await Post.findOne({ slug: slug.toLowerCase() }).lean();
-    if (!post) return null;
-
-    return JSON.parse(JSON.stringify(post)) as PostRecord;
-  } catch (error) {
-    console.error("Error loading post for slug", slug, error);
-    return null;
-  }
-});
-
-function formatDate(dateString: string | Date): string {
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return String(dateString);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+export async function generateStaticParams() {
+  const posts = await getAllPosts();
+  return posts.map((post) => ({ slug: post.slug }));
 }
 
 export async function generateMetadata({
@@ -49,7 +33,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getPost(slug);
+  const post = await getPostBySlug(slug);
 
   if (!post) {
     return {
@@ -61,36 +45,32 @@ export async function generateMetadata({
 
   const description = getExcerpt(post.content);
   const url = absoluteUrl(`/posts/${post.slug}`);
-  const publishedTime = new Date(post.date).toISOString();
-  const modifiedTime = new Date(post.updatedAt ?? post.date).toISOString();
 
   return {
     title: post.title,
     description,
-    alternates: { canonical: `/posts/${post.slug}` },
+    authors: [{ name: siteConfig.author.name, url: siteConfig.url }],
+    keywords: [...siteConfig.keywords, post.title],
+    alternates: {
+      canonical: `/posts/${post.slug}`,
+      types: {
+        "text/markdown": [{ url: `/posts/${post.slug}.md`, title: post.title }],
+      },
+    },
     openGraph: {
       type: "article",
       url,
       title: post.title,
       description,
-      publishedTime,
-      modifiedTime,
-      authors: [siteConfig.author.name],
-      siteName: siteConfig.title,
-      images: [
-        {
-          url: absoluteUrl("/logo.png"),
-          width: 640,
-          height: 640,
-          alt: post.title,
-        },
-      ],
+      publishedTime: toIsoDate(post.date),
+      modifiedTime: toIsoDate(post.updatedAt ?? post.date),
+      authors: [siteConfig.author.fullName],
+      siteName: siteConfig.shortTitle,
     },
     twitter: {
       card: "summary_large_image",
       title: post.title,
       description,
-      images: [absoluteUrl("/logo.png")],
     },
   };
 }
@@ -101,7 +81,7 @@ export default async function PostPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const post = await getPost(slug);
+  const post = await getPostBySlug(slug);
 
   if (!post) {
     notFound();
@@ -112,33 +92,36 @@ export default async function PostPage({
 
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: post.title,
-    description,
-    datePublished: new Date(post.date).toISOString(),
-    dateModified: new Date(post.updatedAt ?? post.date).toISOString(),
-    url,
-    mainEntityOfPage: { "@type": "WebPage", "@id": url },
-    image: absoluteUrl("/logo.png"),
-    inLanguage: "en",
-    author: {
-      "@type": "Person",
-      name: siteConfig.author.name,
-      url: siteConfig.url,
-    },
-    publisher: {
-      "@type": "Person",
-      name: siteConfig.author.name,
-      url: siteConfig.url,
-    },
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        "@id": `${url}#article`,
+        headline: post.title,
+        description,
+        datePublished: toIsoDate(post.date),
+        dateModified: toIsoDate(post.updatedAt ?? post.date),
+        url,
+        mainEntityOfPage: { "@type": "WebPage", "@id": url },
+        image: absoluteUrl(`/posts/${post.slug}/opengraph-image`),
+        inLanguage: "en",
+        wordCount: countWords(toPlainText(post.content)),
+        articleBody: toPlainText(post.content),
+        keywords: siteConfig.keywords.slice(0, 6).join(", "),
+        isPartOf: { "@id": schemaIds.blog },
+        author: authorRef(),
+        publisher: { "@id": schemaIds.person },
+        copyrightHolder: { "@id": schemaIds.person },
+      },
+      breadcrumbNode([
+        { name: "Home", path: "/" },
+        { name: post.title, path: `/posts/${post.slug}` },
+      ]),
+    ],
   };
 
   return (
     <div className="min-h-screen flex flex-col">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <JsonLd data={jsonLd} />
       <BlogHeader />
 
       <main className="flex-1 w-full px-6 md:px-8 py-8 md:py-12">
@@ -155,7 +138,7 @@ export default async function PostPage({
                 title: post.title,
                 content: post.content,
                 slug: post.slug,
-                date: formatDate(post.date),
+                date: formatPostDate(post.date),
               }}
               backHref="/"
             />
