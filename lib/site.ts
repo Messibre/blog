@@ -15,7 +15,7 @@ export const siteConfig = {
   description:
     "Meseret Birhanu Nigus, also known as MessiBre, writes about software engineering, web development and building technology that matters. Read his essays, notes and ideas.",
   url: normalizeUrl(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://meseretbirhanu.com",
+    process.env.NEXT_PUBLIC_SITE_URL || "https://meseret-birhanu.vercel.app",
   ),
   author: {
     name: "Meseret Birhanu",
