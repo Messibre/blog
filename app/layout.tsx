@@ -1,8 +1,10 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Playfair_Display, Libre_Baskerville } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { ThemeProvider } from '@/components/theme-provider'
-import { siteConfig, absoluteUrl } from '@/lib/site'
+import { JsonLd } from '@/components/seo/json-ld'
+import { blogNode, personNode, websiteNode } from '@/lib/schema'
+import { siteConfig, authorProfiles } from '@/lib/site'
 import './globals.css'
 
 const playfair = Playfair_Display({ 
@@ -18,24 +20,45 @@ const libreBaskerville = Libre_Baskerville({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: siteConfig.themeColor.light },
+    { media: '(prefers-color-scheme: dark)', color: siteConfig.themeColor.dark },
+  ],
+}
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
     default: siteConfig.title,
-    template: `%s — ${siteConfig.name}`,
+    template: `%s | ${siteConfig.shortTitle}`,
   },
   description: siteConfig.description,
   keywords: [...siteConfig.keywords],
-  authors: [{ name: siteConfig.author.name, url: siteConfig.url }],
-  creator: siteConfig.author.name,
-  publisher: siteConfig.author.name,
-  applicationName: siteConfig.title,
-  generator: 'v0.app',
+  authors: [
+    { name: siteConfig.author.name, url: siteConfig.url },
+    { name: siteConfig.author.fullName, url: siteConfig.url },
+    { name: siteConfig.handle, url: siteConfig.author.github },
+  ],
+  creator: siteConfig.author.fullName,
+  publisher: siteConfig.author.fullName,
+  applicationName: siteConfig.shortTitle,
+  generator: 'Next.js',
+  referrer: 'strict-origin-when-cross-origin',
+  formatDetection: { email: false, address: false, telephone: false },
   alternates: {
     canonical: '/',
     types: {
       'application/rss+xml': [
         { url: '/rss', title: `${siteConfig.name} — RSS Feed` },
+      ],
+      'application/feed+json': [
+        { url: '/feed.json', title: `${siteConfig.name} — JSON Feed` },
+      ],
+      'text/markdown': [
+        { url: '/llms.txt', title: `${siteConfig.name} — llms.txt` },
       ],
     },
   },
@@ -43,23 +66,14 @@ export const metadata: Metadata = {
     type: 'website',
     locale: siteConfig.locale,
     url: siteConfig.url,
-    siteName: siteConfig.title,
+    siteName: siteConfig.shortTitle,
     title: siteConfig.title,
     description: siteConfig.description,
-    images: [
-      {
-        url: absoluteUrl('/logo.png'),
-        width: 640,
-        height: 640,
-        alt: siteConfig.name,
-      },
-    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: siteConfig.title,
     description: siteConfig.description,
-    images: [absoluteUrl('/logo.png')],
   },
   robots: {
     index: true,
@@ -72,39 +86,18 @@ export const metadata: Metadata = {
       'max-video-preview': -1,
     },
   },
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+    other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
+      ? { 'msvalidate.01': process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION }
+      : undefined,
+  },
   category: 'technology',
 }
 
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'WebSite',
-      '@id': `${siteConfig.url}/#website`,
-      url: siteConfig.url,
-      name: siteConfig.title,
-      description: siteConfig.description,
-      inLanguage: 'en',
-      publisher: { '@id': `${siteConfig.url}/#person` },
-      potentialAction: {
-        '@type': 'SearchAction',
-        target: {
-          '@type': 'EntryPoint',
-          urlTemplate: `${siteConfig.url}/?q={search_term_string}`,
-        },
-        'query-input': 'required name=search_term_string',
-      },
-    },
-    {
-      '@type': 'Person',
-      '@id': `${siteConfig.url}/#person`,
-      name: siteConfig.author.name,
-      url: siteConfig.url,
-      image: absoluteUrl('/logo.png'),
-      email: siteConfig.author.email,
-      sameAs: [siteConfig.author.github, siteConfig.author.linkedin],
-    },
-  ],
+  '@graph': [websiteNode(), blogNode(), personNode()],
 }
 
 export default function RootLayout({
@@ -115,10 +108,13 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${playfair.variable} ${libreBaskerville.variable}`} suppressHydrationWarning>
       <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
+        <JsonLd data={jsonLd} />
+        {authorProfiles.map((href) => (
+          <link key={href} rel="me" href={href} />
+        ))}
+        <link rel="author" href="/about" />
+        <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+        <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt" />
       </head>
       <body className="font-serif antialiased">
         <ThemeProvider

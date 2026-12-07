@@ -9,6 +9,7 @@ import { useTheme } from "next-themes";
 export function BlogHeader() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [logoFailed, setLogoFailed] = useState(false);
   const { theme, setTheme } = useTheme();
   const router = useRouter();
 
@@ -29,19 +30,19 @@ export function BlogHeader() {
           href="/"
           className="inline-flex items-center gap-2 font-[family-name:var(--font-playfair)] text-xl md:text-2xl text-foreground tracking-tight hover:text-accent transition-colors"
         >
-          {/* custom logo in public folder; falls back to pen icon if image fails to load */}
-          <img
-            src="/logo.png"
-            alt="Logo"
-            className="w-8 h-8 rounded-full object-cover ring-1 ring-accent/30"
-            onError={(e) => {
-              // when image fails, replace with pen icon
-              const img = e.currentTarget;
-              img.replaceWith(
-                <PenLine className="w-5 h-5 text-accent" aria-hidden="true" />,
-              );
-            }}
-          />
+          {logoFailed ? (
+            <PenLine className="w-5 h-5 text-accent" aria-hidden="true" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src="/logo.png"
+              alt="MessiBre logo"
+              width={32}
+              height={32}
+              className="w-8 h-8 rounded-full object-cover ring-1 ring-accent/30"
+              onError={() => setLogoFailed(true)}
+            />
+          )}
           Meseret Birhanu
         </Link>
 

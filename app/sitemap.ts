@@ -1,37 +1,19 @@
 import type { MetadataRoute } from "next";
-import { siteConfig } from "@/lib/site";
+import { getAllPosts } from "@/lib/posts";
+import { absoluteUrl } from "@/lib/site";
 
-export const revalidate = 3600;
-
-interface PostRecord {
-  slug: string;
-  date: string | Date;
-  updatedAt?: string | Date;
-}
-
-async function getPosts(): Promise<PostRecord[]> {
-  try {
-    const { default: dbConnect } = await import("@/lib/db");
-    const { default: Post } = await import("@/models/Post");
-
-    await dbConnect();
-    const posts = await Post.find({})
-      .select({ slug: 1, date: 1, updatedAt: 1 })
-      .sort({ date: -1 })
-      .lean();
-
-    return JSON.parse(JSON.stringify(posts)) as PostRecord[];
-  } catch (error) {
-    console.error("Sitemap: failed to load posts", error);
-    return [];
-  }
-}
+export const revalidate = 600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await getPosts();
+  const posts = await getAllPosts();
+
+  const latest = posts.reduce<Date | undefined>((acc, post) => {
+    const modified = new Date(post.updatedAt ?? post.date);
+    return !acc || modified > acc ? modified : acc;
+  }, undefined);
 
   const postEntries: MetadataRoute.Sitemap = posts.map((post) => ({
-    url: `${siteConfig.url}/posts/${post.slug}`,
+    url: absoluteUrl(`/posts/${post.slug}`),
     lastModified: new Date(post.updatedAt ?? post.date),
     changeFrequency: "monthly",
     priority: 0.8,
@@ -39,10 +21,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     {
-      url: siteConfig.url,
-      lastModified: new Date(),
+      url: absoluteUrl(),
+      lastModified: latest,
       changeFrequency: "daily",
       priority: 1,
+    },
+    {
+      url: absoluteUrl("/about"),
+      lastModified: latest,
+      changeFrequency: "yearly",
+      priority: 0.6,
     },
     ...postEntries,
   ];

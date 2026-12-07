@@ -1,154 +1,61 @@
-"use client";
-
 import { Suspense } from "react";
-import useSWR from "swr";
-import { useSearchParams } from "next/navigation";
-import { z } from "zod";
 import { BlogHeader } from "@/components/blog/header";
 import { BlogFooter } from "@/components/blog/footer";
-import { PostList, type Post } from "@/components/blog/post-list";
-import { Spinner } from "@/components/ui/spinner";
-import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
+import { PostList } from "@/components/blog/post-list";
+import { PostSearch } from "@/components/blog/post-search";
+import { JsonLd } from "@/components/seo/json-ld";
+import { formatPostDate, getAllPosts, toIsoDate } from "@/lib/posts";
+import { blogNode } from "@/lib/schema";
+import { absoluteUrl, getExcerpt, schemaIds, siteConfig } from "@/lib/site";
 
-// validate on client side as well so that malformed data doesn't crash the app silently
-const postArraySchema = z.array(
-  z.object({
-    _id: z.string().optional(),
-    id: z.string().optional(),
-    title: z.string(),
-    date: z.string(),
-    content: z.string(),
-    slug: z.string(),
-  }),
-);
+// Posts are rendered on the server so crawlers and AI agents receive the full list
+// in the initial HTML. Incremental regeneration keeps it fresh; creating a post also
+// revalidates this page immediately.
+export const revalidate = 300;
 
-const fetcher = async (url: string) => {
-  let res: Response;
-  try {
-    res = await fetch(url);
-  } catch (networkError: any) {
-    throw new Error("Network error when fetching posts");
-  }
-  let data: unknown = null;
-  try {
-    data = await res.json();
-  } catch (e) {
-    // non-JSON body; whatever the server returned is unexpected
-    throw new Error("Invalid response format from server");
-  }
+export default async function BlogPage() {
+  const rawPosts = await getAllPosts();
 
-  if (!res.ok) {
-    const message =
-      (data as { error?: string; message?: string } | null)?.error ||
-      (data as { message?: string } | null)?.message ||
-      `Request failed with status ${res.status}`;
-    throw new Error(message);
-  }
+  const posts = rawPosts.map((post) => ({
+    _id: post._id,
+    title: post.title,
+    slug: post.slug,
+    content: post.content,
+    date: formatPostDate(post.date),
+  }));
 
-  // ensure the array conforms to expected shape
-  const parsed = postArraySchema.safeParse(data);
-  if (!parsed.success) {
-    console.error("Post list validation failed", parsed.error.format());
-    throw new Error("Server returned invalid post data");
-  }
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": `${siteConfig.url}/#webpage`,
+        url: siteConfig.url,
+        name: siteConfig.title,
+        description: siteConfig.description,
+        isPartOf: { "@id": schemaIds.website },
+        about: { "@id": schemaIds.person },
+        mainEntity: { "@id": schemaIds.blog },
+        inLanguage: "en",
+      },
+      {
+        ...blogNode(),
+        blogPost: rawPosts.map((post) => ({
+          "@type": "BlogPosting",
+          headline: post.title,
+          url: absoluteUrl(`/posts/${post.slug}`),
+          description: getExcerpt(post.content),
+          datePublished: toIsoDate(post.date),
+          dateModified: toIsoDate(post.updatedAt ?? post.date),
+          author: { "@id": schemaIds.person },
+        })),
+      },
+    ],
+  };
 
-  return parsed.data as Post[];
-};
-
-function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) {
-    return dateString;
-  }
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-function BlogContent() {
-  const searchParams = useSearchParams();
-  const query = (searchParams.get("q") || "").trim();
-  const normalizedQuery = query.toLowerCase();
-
-  const {
-    data: rawPosts,
-    error,
-    isLoading,
-  } = useSWR<Post[]>("/api/posts", fetcher, {
-    revalidateOnFocus: true,
-    revalidateOnReconnect: true,
-    dedupingInterval: 0,
-  });
-
-  // Format dates from MongoDB
-  const posts =
-    rawPosts?.map((post) => ({
-      ...post,
-      date: formatDate(post.date),
-    })) || [];
-
-  const filteredPosts = normalizedQuery
-    ? posts.filter(
-        (post) =>
-          post.title.toLowerCase().includes(normalizedQuery) ||
-          post.content.toLowerCase().includes(normalizedQuery),
-      )
-    : posts;
-
-  return (
-    <>
-      <div className="mb-12">
-        <h1 className="font-[family-name:var(--font-playfair)] text-3xl md:text-4xl text-foreground mb-4">
-          {query ? "Search Results" : "Thoughts & Writing"}
-        </h1>
-        <p className="text-muted-foreground leading-relaxed max-w-lg">
-          {query ? (
-            <>
-              Showing posts matching{" "}
-              <span className="text-foreground font-medium">
-                &ldquo;{query}&rdquo;
-              </span>
-            </>
-          ) : (
-            "Personal reflections on engineering, technology, and building things that matter."
-          )}
-        </p>
-      </div>
-
-      {isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Spinner className="w-6 h-6 text-muted-foreground" />
-        </div>
-      ) : error ? (
-        <div className="text-center py-16">
-          <p className="text-muted-foreground">
-            Failed to load posts. {error.message}
-          </p>
-        </div>
-      ) : posts.length === 0 ? (
-        <Empty className="py-16">
-          <EmptyTitle>No posts yet</EmptyTitle>
-          <EmptyDescription>The first thought awaits...</EmptyDescription>
-        </Empty>
-      ) : filteredPosts.length === 0 ? (
-        <Empty className="py-16">
-          <EmptyTitle>No matching posts</EmptyTitle>
-          <EmptyDescription>
-            Nothing found for &ldquo;{query}&rdquo;. Try a different search.
-          </EmptyDescription>
-        </Empty>
-      ) : (
-        <PostList posts={filteredPosts} />
-      )}
-    </>
-  );
-}
-
-export default function BlogPage() {
   return (
     <div className="min-h-screen flex flex-col">
+      <JsonLd data={jsonLd} />
       <BlogHeader />
 
       <main className="flex-1 w-full px-6 md:px-8 py-8 md:py-12">
@@ -162,14 +69,25 @@ export default function BlogPage() {
 
           {/* Content area */}
           <div className="md:pl-8">
+            {/* The fallback is the full post list, so the prerendered HTML is never empty. */}
             <Suspense
               fallback={
-                <div className="flex items-center justify-center py-16">
-                  <Spinner className="w-6 h-6 text-muted-foreground" />
-                </div>
+                <>
+                  <div className="mb-12">
+                    <h1 className="font-[family-name:var(--font-playfair)] text-3xl md:text-4xl text-foreground mb-4">
+                      Thoughts &amp; Writing
+                    </h1>
+                    <p className="text-muted-foreground leading-relaxed max-w-lg">
+                      Personal reflections on engineering, technology, and
+                      building things that matter, by Meseret Birhanu Nigus
+                      (MessiBre).
+                    </p>
+                  </div>
+                  <PostList posts={posts} />
+                </>
               }
             >
-              <BlogContent />
+              <PostSearch posts={posts} />
             </Suspense>
           </div>
         </div>

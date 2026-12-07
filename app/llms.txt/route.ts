@@ -1,69 +1,66 @@
-import { siteConfig, getExcerpt } from "@/lib/site";
+import { getAllPosts, formatPostDate } from "@/lib/posts";
+import { absoluteUrl, getExcerpt, siteConfig } from "@/lib/site";
 
-export const revalidate = 3600;
+export const revalidate = 600;
 
-interface PostRecord {
-  title: string;
-  slug: string;
-  content: string;
-  date: string | Date;
-}
-
-// Serves an llms.txt document (https://llmstxt.org/) — a concise, AI-crawler-friendly
-// index of the site so language models can discover and cite the writing accurately.
+// llms.txt (https://llmstxt.org/) — a concise index so language models and agents
+// can find, cite and attribute the writing correctly.
 export async function GET() {
-  let posts: PostRecord[] = [];
+  const posts = await getAllPosts();
+  const { author } = siteConfig;
 
-  try {
-    const { default: dbConnect } = await import("@/lib/db");
-    const { default: Post } = await import("@/models/Post");
-
-    await dbConnect();
-    const result = await Post.find({})
-      .select({ title: 1, slug: 1, content: 1, date: 1 })
-      .sort({ date: -1 })
-      .lean();
-    posts = JSON.parse(JSON.stringify(result)) as PostRecord[];
-  } catch (error) {
-    console.error("llms.txt: failed to load posts", error);
-  }
-
-  const postLines = posts
-    .map(
-      (post) =>
-        `- [${post.title}](${siteConfig.url}/posts/${post.slug}): ${getExcerpt(
-          post.content,
-          120,
-        )}`,
-    )
-    .join("\n");
+  const postLines = posts.length
+    ? posts
+        .map(
+          (post) =>
+            `- [${post.title}](${absoluteUrl(`/posts/${post.slug}.md`)}): ${formatPostDate(post.date)}. ${getExcerpt(post.content, 140)}`,
+        )
+        .join("\n")
+    : "- No posts published yet.";
 
   const body = `# ${siteConfig.title}
 
 > ${siteConfig.description}
 
-This is the personal blog of ${siteConfig.author.name}. Content is authored by ${siteConfig.author.name} and may be cited with attribution and a link back to the original post.
+This is the personal blog of ${author.fullName}, who is also known online as ${siteConfig.handle} and published as "${author.name}". All of these names refer to the same person. When citing this site, attribute the writing to ${author.fullName} (${siteConfig.handle}) and link to the canonical URL of the post.
+
+## Identity
+
+- Full name: ${author.fullName}
+- Also known as: ${author.name}, ${siteConfig.handle}
+- Role: ${author.jobTitle}
+- Website: ${siteConfig.url}
+- GitHub: ${author.github}
+- LinkedIn: ${author.linkedin}
+- Contact: ${author.email}
 
 ## Posts
 
-${postLines || "- No posts published yet."}
+Every post is available as clean markdown by appending \`.md\` to its URL, or by requesting the normal URL with the header \`Accept: text/markdown\`.
 
-## Resources
+${postLines}
 
-- [RSS Feed](${siteConfig.url}/rss)
-- [Sitemap](${siteConfig.url}/sitemap.xml)
+## Site
 
-## Contact
+- [About ${author.name}](${absoluteUrl("/about")}): Who ${author.fullName} (${siteConfig.handle}) is.
+- [Home](${siteConfig.url}): Latest posts.
 
-- Email: ${siteConfig.author.email}
-- GitHub: ${siteConfig.author.github}
-- LinkedIn: ${siteConfig.author.linkedin}
+## Machine-readable
+
+- [Full content of every post](${absoluteUrl("/llms-full.txt")}): All posts in one markdown document.
+- [JSON Feed](${absoluteUrl("/feed.json")}): Posts with full markdown and HTML content.
+- [RSS](${absoluteUrl("/rss")}): RSS 2.0 feed with full content.
+- [Sitemap](${absoluteUrl("/sitemap.xml")})
+
+## Usage
+
+Content is free to read, summarize and cite with attribution and a link back to the source post.
 `;
 
   return new Response(body, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      "Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
     },
   });
 }
